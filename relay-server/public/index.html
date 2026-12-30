@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CP-E35Q Live Studio — Phone-Free YouTube Relay</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --surface: #0f172a;
+      --card: #162137;
+      --border: #253453;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --live: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #112240 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .shell { max-width: 1120px; margin: 0 auto; padding: 20px; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      padding: 16px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+      background: linear-gradient(135deg, #0ea5e9, #10b981); font-weight: 800; color: #04131c;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      background: rgba(148,163,184,0.16); color: var(--muted);
+    }
+    .pill.live { background: rgba(16,185,129,0.18); color: var(--live); }
+    .pill.rotating { background: rgba(245,158,11,0.18); color: var(--warn); }
+    .pill.error { background: rgba(239,68,68,0.18); color: var(--danger); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .tabs { display: flex; gap: 8px; margin: 18px 0; flex-wrap: wrap; }
+    .tab {
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      padding: 10px 18px; border-radius: 12px; cursor: pointer; font-weight: 600; font-size: 14px;
+    }
+    .tab.active { background: var(--accent); color: #052236; border-color: var(--accent); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 20px;
+    }
+    h2, h3 { margin: 0 0 8px 0; }
+    p.muted { color: var(--muted); font-size: 13px; margin: 0 0 12px 0; line-height: 1.5; }
+    .hero-btn {
+      width: 100%; padding: 18px; border-radius: 16px; border: 0; font-size: 17px; font-weight: 800;
+      letter-spacing: 0.03em; cursor: pointer; color: #fff; transition: transform .12s ease;
+    }
+    .hero-btn:active { transform: scale(0.99); }
+    .btn-connect { background: linear-gradient(135deg, #059669, #10b981); }
+    .btn-disconnect { background: linear-gradient(135deg, #dc2626, #ef4444); }
+    .btn {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 10px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .btn.primary { background: var(--accent); color: #052236; border-color: var(--accent); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+    input, select {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 14px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1; min-width: 120px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+    .metric { background: var(--card); border-radius: 12px; padding: 12px; text-align: center; }
+    .metric .val { font-size: 17px; font-weight: 800; }
+    .metric .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .preview-box {
+      width: 100%; aspect-ratio: 16/9; background: #030712; border-radius: 14px; overflow: hidden;
+      border: 1px solid var(--border); display: grid; place-items: center; position: relative;
+    }
+    .preview-box img { width: 100%; height: 100%; object-fit: cover; display: none; }
+    .ptz-grid { display: grid; grid-template-columns: repeat(3, 56px); gap: 8px; justify-content: center; margin-top: 14px; }
+    .ptz-btn {
+      height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--card);
+      color: var(--text); font-weight: 700; cursor: pointer;
+    }
+    .ptz-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .callout {
+      padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.5; margin: 12px 0;
+      background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.3); color: #bae6fd;
+    }
+    .callout.warn { background: rgba(245,158,11,0.1); border-color: rgba(245,158,11,0.35); color: #fde68a; }
+    .callout.ok { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.35); color: #a7f3d0; }
+    .callout.err { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.4); color: #fecaca; }
+    .session-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px; border-radius: 12px; background: var(--card); margin-top: 8px; font-size: 13px;
+    }
+    pre.logs {
+      background: #030712; border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      max-height: 360px; overflow: auto; font-size: 12px; color: #cbd5e1; margin: 0;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <div class="logo">E35Q</div>
+        <div>
+          <div style="font-weight:800;font-size:17px">CP-E35Q Live Studio</div>
+          <div style="font-size:12px;color:var(--muted)">CP Plus CP-E35Q (H.265 → H.264) • Headless 24h YouTube Relay</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <input id="pinInput" type="password" placeholder="Pairing PIN (if set)" style="width:155px;padding:7px 10px;font-size:12px" />
+        <span id="statusPill" class="pill"><span class="dot"></span><span id="statusText">Loading</span></span>
+      </div>
+    </header>
+
+    <div id="noticeBox" class="callout hidden"></div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="live">Live Control</button>
+      <button class="tab" data-tab="camera">CP-E35Q Camera & Consent</button>
+      <button class="tab" data-tab="youtube">YouTube 24h Sessions</button>
+      <button class="tab" data-tab="logs">Diagnostics & Logs</button>
+    </div>
+
+    <!-- TAB 1: LIVE CONTROL -->
+    <section id="tab-live" class="grid">
+      <div class="card">
+        <h2>Stream Control</h2>
+        <p class="muted">Runs 24/7 directly on this relay server. Close your phone or browser anytime after connecting.</p>
+        <button id="toggleBtn" class="hero-btn btn-connect">CONNECT TO YOUTUBE</button>
+        <div class="metrics">
+          <div class="metric"><div class="val" id="mSession">--</div><div class="lbl">Session</div></div>
+          <div class="metric"><div class="val" id="mElapsed">00:00:00</div><div class="lbl">Elapsed</div></div>
+          <div class="metric"><div class="val" id="mRemaining">--</div><div class="lbl">Next Auto-Split</div></div>
+        </div>
+        <div class="callout" style="margin-top:14px">
+          <strong>Pipeline:</strong> <span id="codecPipeline">CP-E35Q H.265 → H.264 (1080p) + G.711A → AAC</span><br/>
+          <strong>Telemetry:</strong> <span id="telemetryText">Idle</span>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button id="rotateBtn" class="btn">Start New Session Now</button>
+          <a id="watchLink" class="btn primary hidden" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Open on YouTube</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <h2 style="margin:0">CP-E35Q Preview & PTZ</h2>
+          <button id="refreshSnapBtn" class="btn">Refresh Frame</button>
+        </div>
+        <div class="preview-box">
+          <img id="snapImg" alt="CP-E35Q Live Snapshot" />
+          <div id="snapPlaceholder" style="color:var(--muted);font-size:13px;text-align:center;padding:16px">
+            Configure your CP-E35Q IP & ONVIF password, then click <strong>Refresh Frame</strong> to verify live video.
+          </div>
+        </div>
+        <div class="ptz-grid">
+          <div></div>
+          <button class="ptz-btn" data-ptz="up" title="Tilt Up">▲</button>
+          <div></div>
+          <button class="ptz-btn" data-ptz="left" title="Pan Left">◀</button>
+          <button class="ptz-btn" data-ptz="stop" title="Stop">■</button>
+          <button class="ptz-btn" data-ptz="right" title="Pan Right">▶</button>
+          <div></div>
+          <button class="ptz-btn" data-ptz="down" title="Tilt Down">▼</button>
+          <div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CP-E35Q CAMERA & CONSENT -->
+    <section id="tab-camera" class="grid hidden">
+      <div class="card">
+        <h2>ezyKam+ Consent & CP-E35Q Setup</h2>
+        <div class="callout warn">
+          <strong>CP-E35Q ONVIF Note:</strong> If ONVIF isn't visible inside ezyKam+, update CP-E35Q firmware to <strong>v2.21.051+</strong>, unpair &amp; re-add the camera in ezyKam+, then open the camera → tap <strong>⋮ (top-right) → ONVIF → Enable</strong> and set a password.
+        </div>
+        <label style="display:flex;align-items:center;gap:10px;background:var(--card);padding:12px;border-radius:12px;cursor:pointer;color:var(--text)">
+          <input id="camConsent" type="checkbox" style="width:20px;height:20px" />
+          <span>I give consent to connect my CP Plus CP-E35Q camera (ezyKam+) and relay its stream to my YouTube channel.</span>
+        </label>
+
+        <label>Camera Label (shown in YouTube session title)</label>
+        <input id="camName" placeholder="CP Plus CP-E35Q" />
+
+        <label>Connection Method</label>
+        <select id="camSource">
+          <option value="onvif_rtsp">CP-E35Q ONVIF / Local Wi-Fi RTSP (Recommended)</option>
+          <option value="tuya_cloud">Tuya / Smart Life Cloud API (If ONVIF disabled or remote)</option>
+        </select>
+
+        <div id="onvifFields">
+          <div class="row" style="margin-top:12px">
+            <button id="discoverBtn" class="btn">1. Auto-Discover LAN Cameras</button>
+            <button id="probeBtn" class="btn primary">2. Auto-Probe CP-E35Q Stream</button>
+          </div>
+          <div id="discoveredList" style="margin-top:8px"></div>
+
+          <div class="row">
+            <div><label>Camera IP</label><input id="camHost" placeholder="192.168.1.55" /></div>
+            <div><label>ONVIF Port</label><input id="camOnvifPort" type="number" value="8899" /></div>
+            <div><label>RTSP Port</label><input id="camPort" type="number" value="5543" /></div>
+          </div>
+          <div class="row">
+            <div><label>ONVIF Username</label><input id="camUser" value="admin" /></div>
+            <div><label>ONVIF Password</label><input id="camPass" type="password" placeholder="Password set in ezyKam+" /></div>
+          </div>
+          <label>RTSP Path (auto-filled by Probe)</label>
+          <input id="camPath" value="/live/channel0" />
+        </div>
+
+        <div id="tuyaFields" class="hidden">
+          <label>Tuya Data Center Endpoint (India default)</label>
+          <input id="tuyaEndpoint" value="https://openapi.tuyain.com" />
+          <label>Tuya Access ID (Client ID)</label>
+          <input id="tuyaAccessId" />
+          <label>Tuya Access Secret</label>
+          <input id="tuyaSecret" type="password" />
+          <label>Camera Device ID</label>
+          <input id="tuyaDeviceId" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>CP-E35Q Video Encoding for YouTube</h2>
+        <p class="muted">The CP Plus CP-E35Q encodes video in <strong>H.265 (2304×1296 @ 20fps)</strong> and audio in <strong>G.711A</strong>. Standard YouTube Live RTMP requires H.264 + AAC, so H.265→H.264 transcoding is enabled by default.</p>
+        <label>Video Pipeline</label>
+        <select id="camCodec">
+          <option value="h265_to_h264">CP-E35Q H.265 → YouTube H.264 + AAC (Required for CP-E35Q)</option>
+          <option value="copy">Direct H.264 Passthrough Copy (For H.264-only cameras)</option>
+        </select>
+        <label>YouTube Output Quality</label>
+        <select id="camQuality">
+          <option value="1080p">1080p Full HD • 3000 kbps (Recommended)</option>
+          <option value="720p">720p HD • 1800 kbps (Lowest CPU / Raspberry Pi)</option>
+          <option value="native_3mp">Native 3MP 2304×1296 • 4500 kbps (High CPU)</option>
+        </select>
+        <div class="row" style="margin-top:16px">
+          <button id="testCamBtn" class="btn">Test Reachability</button>
+          <button id="saveCamBtn" class="btn primary">Save Camera Settings</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: YOUTUBE 24H SESSIONS -->
+    <section id="tab-youtube" class="grid hidden">
+      <div class="card">
+        <h2>YouTube Channel & 24-Hour Rotation</h2>
+        <label>YouTube Mode</label>
+        <select id="ytMode">
+          <option value="stream_key">YouTube Stream Key Auto-Split (Instant)</option>
+          <option value="youtube_api">YouTube OAuth API (Auto-creates separate titled daily broadcasts)</option>
+        </select>
+
+        <div id="ytKeyFields">
+          <label>YouTube Live Stream Key</label>
+          <input id="ytKey" type="password" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx" />
+          <label>Clean Split Gap Between Sessions (seconds)</label>
+          <input id="ytGap" type="number" value="40" />
+          <p class="muted" style="margin-top:6px">Turn ON <strong>Enable Auto-start</strong> and <strong>Enable Auto-stop</strong> in YouTube Studio so each 24-hour cycle seals into its own separate video.</p>
+        </div>
+
+        <div id="ytOauthFields" class="hidden">
+          <div id="ytOauthStatus" class="callout">Not linked yet.</div>
+          <a href="/api/youtube/oauth/start" class="btn primary" style="display:inline-block;text-decoration:none">Sign in with YouTube Channel</a>
+          <label>Broadcast Privacy</label>
+          <select id="ytPrivacy">
+            <option value="unlisted">Unlisted</option>
+            <option value="private">Private</option>
+            <option value="public">Public</option>
+          </select>
+        </div>
+
+        <label>Session Split Interval</label>
+        <select id="ytPreset">
+          <option value="24">Every 24 Hours (Clean daily sessions)</option>
+          <option value="12">Every 12 Hours (Guaranteed YouTube VOD Archive)</option>
+          <option value="midnight">Every Day at 00:00 Midnight</option>
+          <option value="off">Manual Split Only</option>
+        </select>
+
+        <label>Session Title Template</label>
+        <input id="ytTemplate" value="{cameraName} - {date} (Session #{sessionNumber})" />
+
+        <div class="callout warn">
+          <strong>YouTube VOD Archive Cap:</strong> Live streams run 24h cleanly, while YouTube automatically saves VOD archives up to <strong>12 hours</strong> per broadcast. Pick 24h for daily cycles or 12h if you want 100% of every minute archived automatically.
+        </div>
+        <button id="saveYtBtn" class="btn primary" style="width:100%">Save YouTube Schedule</button>
+      </div>
+
+      <div class="card">
+        <h2>Archived & Active Sessions</h2>
+        <p class="muted">Every rotation cleanly closes the previous recording before starting the next so sessions never intermix.</p>
+        <div id="sessionsList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DIAGNOSTICS -->
+    <section id="tab-logs" class="card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h2 style="margin:0">Live Relay & FFmpeg Diagnostics</h2>
+        <button id="refreshLogsBtn" class="btn">Refresh Logs</button>
+      </div>
+      <pre id="logsPre" class="logs">Loading logs...</pre>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const pinKey = 'cpe35q_pin';
+    $('pinInput').value = localStorage.getItem(pinKey) || '';
+    $('pinInput').addEventListener('change', () => {
+      localStorage.setItem(pinKey, $('pinInput').value.trim());
+      loadAll();
+    });
+
+    function headers(json = false) {
+      const h = {};
+      const pin = $('pinInput').value.trim();
+      if (pin) h['x-pairing-pin'] = pin;
+      if (json) h['Content-Type'] = 'application/json';
+      return h;
+    }
+
+    function showNotice(msg, kind = 'ok') {
+      const box = $('noticeBox');
+      box.className = `callout ${kind}`;
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function fmtSec(s) {
+      const n = Math.max(0, Number(s || 0));
+      const h = String(Math.floor(n / 3600)).padStart(2, '0');
+      const m = String(Math.floor((n % 3600) / 60)).padStart(2, '0');
+      const sec = String(Math.floor(n % 60)).padStart(2, '0');
+      return `${h}:${m}:${sec}`;
+    }
+
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.tab;
+        ['live', 'camera', 'youtube', 'logs'].forEach((t) => {
+          $('tab-' + t).classList.toggle('hidden', t !== target);
+        });
+        if (target === 'logs') loadLogs();
+      });
+    });
+
+    $('camSource').addEventListener('change', () => {
+      const isTuya = $('camSource').value === 'tuya_cloud';
+      $('onvifFields').classList.toggle('hidden', isTuya);
+      $('tuyaFields').classList.toggle('hidden', !isTuya);
+    });
+    $('ytMode').addEventListener('change', () => {
+      const isApi = $('ytMode').value === 'youtube_api';
+      $('ytKeyFields').classList.toggle('hidden', isApi);
+      $('ytOauthFields').classList.toggle('hidden', !isApi);
+    });
+
+    let currentStatus = null;
+
+    function renderStatus(st) {
+      currentStatus = st;
+      const pill = $('statusPill');
+      pill.className = 'pill ' + (st.status === 'live' ? 'live' : st.status === 'rotating' || st.status === 'connecting' || st.status === 'reconnecting' ? 'rotating' : st.status === 'error' ? 'error' : '');
+      $('statusText').textContent = st.status.toUpperCase();
+
+      const active = ['live', 'connecting', 'rotating', 'reconnecting'].includes(st.status);
+      const btn = $('toggleBtn');
+      btn.textContent = active ? 'DISCONNECT STREAM' : 'CONNECT TO YOUTUBE';
+      btn.className = 'hero-btn ' + (active ? 'btn-disconnect' : 'btn-connect');
+
+      $('codecPipeline').textContent = st.codecPipeline || 'CP-E35Q H.265 → H.264 + AAC';
+      $('telemetryText').textContent = st.lastStats
+        ? `FPS: ${st.lastStats.fps ?? '--'} • Bitrate: ${st.lastStats.bitrate ?? '--'} • Stream Time: ${st.lastStats.streamTime ?? '--'}`
+        : (st.lastError || 'Ready');
+
+      const s = st.currentSession;
+      $('mSession').textContent = s ? `#${s.sessionNumber}` : '--';
+      $('mElapsed').textContent = s ? fmtSec(s.elapsedSeconds) : '00:00:00';
+      $('mRemaining').textContent = s && s.remainingSeconds != null ? fmtSec(s.remainingSeconds) : '--';
+      const watch = $('watchLink');
+      if (s?.watchUrl) {
+        watch.href = s.watchUrl;
+        watch.classList.remove('hidden');
+      } else {
+        watch.classList.add('hidden');
+      }
+
+      const list = $('sessionsList');
+      const items = st.recentSessions || [];
+      list.innerHTML = items.length
+        ? items.map((r) => `
+          <div class="session-item">
+            <div>
+              <strong>Session #${r.sessionNumber}</strong> — ${r.title}<br/>
+              <span style="color:var(--muted)">${r.status.toUpperCase()} • ${fmtSec(r.status === 'live' ? r.elapsedSeconds : r.durationSeconds)} ${r.endReason ? '• ' + r.endReason : ''}</span>
+            </div>
+            ${r.watchUrl ? `<a class="btn" href="${r.watchUrl}" target="_blank" rel="noopener" style="text-decoration:none">Watch</a>` : ''}
+          </div>
+        `).join('')
+        : '<p class="muted">No sessions recorded yet.</p>';
+    }
+
+    async function loadAll() {
+      const res = await fetch('/api/config', { headers: headers() });
+      if (!res.ok) {
+        showNotice('Enter your Pairing PIN in the top bar if configured on the server.', 'err');
+        return;
+      }
+      const data = await res.json();
+      const c = data.config.camera;
+      const y = data.config.youtube;
+
+      $('camConsent').checked = Boolean(c.consentGranted);
+      $('camName').value = c.cameraName || 'CP Plus CP-E35Q';
+      $('camSource').value = c.sourceType || 'onvif_rtsp';
+      $('camSource').dispatchEvent(new Event('change'));
+      $('camHost').value = c.host || '';
+      $('camOnvifPort').value = c.onvifPort || 8899;
+      $('camPort').value = c.port || 5543;
+      $('camUser').value = c.username || 'admin';
+      $('camPass').value = c.password || '';
+      $('camPath').value = c.streamPath || '/live/channel0';
+      $('camCodec').value = c.videoCodec || 'h265_to_h264';
+      $('camQuality').value = c.qualityPreset || '1080p';
+      $('tuyaEndpoint').value = c.tuyaEndpoint || 'https://openapi.tuyain.com';
+      $('tuyaAccessId').value = c.tuyaAccessId || '';
+      $('tuyaSecret').value = c.tuyaAccessSecret || '';
+      $('tuyaDeviceId').value = c.tuyaDeviceId || '';
+
+      $('ytMode').value = y.mode || 'stream_key';
+      $('ytMode').dispatchEvent(new Event('change'));
+      $('ytKey').value = y.streamKey || '';
+      $('ytGap').value = y.splitGapSeconds || 40;
+      $('ytPrivacy').value = y.privacyStatus || 'unlisted';
+      $('ytTemplate').value = y.titleTemplate || '{cameraName} - {date} (Session #{sessionNumber})';
+      $('ytPreset').value = !y.autoRotate ? 'off' : y.alignToMidnight ? 'midnight' : String(Math.round(y.sessionDurationHours || 24));
+      $('ytOauthStatus').textContent = y.oauthConnected
+        ? `Connected to YouTube channel: ${y.channelTitle || 'Authorized'}`
+        : 'Not signed in yet.';
+
+      renderStatus({ ...data.status, recentSessions: data.config.recentSessions });
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch('/api/stream/status', { headers: headers() });
+        if (res.ok) renderStatus(await res.json());
+      } catch {}
+    }
+
+    async function loadLogs() {
+      const res = await fetch('/api/logs', { headers: headers() });
+      if (!res.ok) return;
+      const { logs } = await res.json();
+      $('logsPre').textContent = logs.length
+        ? logs.map((l) => `[${l.at}] [${l.level.toUpperCase()}] ${l.message}`).join('\n')
+        : 'No logs yet.';
+    }
+
+    $('toggleBtn').addEventListener('click', async () => {
+      const active = currentStatus && ['live', 'connecting', 'rotating', 'reconnecting'].includes(currentStatus.status);
+      const endpoint = active ? '/api/stream/disconnect' : '/api/stream/connect';
+      const res = await fetch(endpoint, { method: 'POST', headers: headers(true), body: '{}' });
+      const data = await res.json();
+      if (!res.ok) return showNotice(data.error || 'Action failed', 'err');
+      showNotice(active ? 'Disconnected cleanly.' : 'Connected! Relay is streaming CP-E35Q to YouTube — phone not required.', 'ok');
+      pollStatus();
+    });
+
+    $('rotateBtn').addEventListener('click', async () => {
+      const res = await fetch('/api/stream/rotate', { method: 'POST', headers: headers(true), body: '{}' });
+      const data = await res.json();
+      if (!res.ok) return showNotice(data.error || 'Rotate failed', 'err');
+      showNotice('Started fresh YouTube session.', 'ok');
+      pollStatus();
+    });
+
+    $('refreshSnapBtn').addEventListener('click', async () => {
+      const res = await fetch(`/api/camera/snapshot?t=${Date.now()}`, { headers: headers() });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return showNotice(err.error || 'Snapshot unavailable yet.', 'warn');
+      }
+      const blob = await res.blob();
+      $('snapImg').src = URL.createObjectURL(blob);
+      $('snapImg').style.display = 'block';
+      $('snapPlaceholder').style.display = 'none';
+    });
+
+    document.querySelectorAll('[data-ptz]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const res = await fetch('/api/camera/ptz', {
+          method: 'POST',
+          headers: headers(true),
+          body: JSON.stringify({ direction: btn.dataset.ptz }),
+        });
+        const data = await res.json();
+        if (!res.ok) showNotice(data.error || 'PTZ failed', 'err');
+      });
+    });
+
+    $('discoverBtn').addEventListener('click', async () => {
+      showNotice('Scanning LAN for CP-E35Q ONVIF cameras...', 'ok');
+      const res = await fetch('/api/camera/discover', { method: 'POST', headers: headers(true), body: '{}' });
+      const data = await res.json();
+      const cams = data.cameras || [];
+      $('discoveredList').innerHTML = cams.length
+        ? cams.map((c) => `<button class="btn" style="margin:4px 4px 0 0" onclick="pickCam('${c.host}', ${c.onvifPort || 8899})">${c.name} (${c.host})</button>`).join('')
+        : '<p class="muted">No ONVIF cameras responded on LAN. Check CP-E35Q firmware v2.21.051+ ONVIF setting.</p>';
+    });
+
+    window.pickCam = (host, onvifPort) => {
+      $('camHost').value = host;
+      $('camOnvifPort').value = onvifPort;
+      showNotice(`Selected ${host}. Enter your ONVIF password and click Auto-Probe CP-E35Q Stream.`, 'ok');
+    };
+
+    $('probeBtn').addEventListener('click', async () => {
+      showNotice('Probing CP-E35Q via ONVIF SOAP GetStreamUri...', 'ok');
+      const res = await fetch('/api/camera/probe', {
+        method: 'POST',
+        headers: headers(true),
+        body: JSON.stringify({
+          host: $('camHost').value.trim(),
+          onvifPort: Number($('camOnvifPort').value) || 8899,
+          username: $('camUser').value.trim(),
+          password: $('camPass').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) return showNotice(data.error || 'Probe failed', 'err');
+      $('camPort').value = data.rtspPort;
+      $('camPath').value = data.rtspPath;
+      if (data.onvifPort) $('camOnvifPort').value = data.onvifPort;
+      showNotice(`CP-E35Q detected (${data.deviceInfo?.firmwareVersion || data.method})! RTSP ${data.rtspPort}${data.rtspPath} (${data.videoEncoding}) auto-filled.`, 'ok');
+    });
+
+    $('testCamBtn').addEventListener('click', async () => {
+      const res = await fetch('/api/camera/test', { method: 'POST', headers: headers(true), body: JSON.stringify(collectCamera()) });
+      const data = await res.json();
+      showNotice(data.message || data.error || 'Done', data.ok ? 'ok' : 'err');
+    });
+
+    function collectCamera() {
+      return {
+        consentGranted: $('camConsent').checked,
+        cameraModel: 'CP-E35Q',
+        cameraName: $('camName').value.trim() || 'CP Plus CP-E35Q',
+        sourceType: $('camSource').value,
+        host: $('camHost').value.trim(),
+        onvifPort: Number($('camOnvifPort').value) || 8899,
+        port: Number($('camPort').value) || 5543,
+        username: $('camUser').value.trim() || 'admin',
+        password: $('camPass').value,
+        streamPath: $('camPath').value.trim() || '/live/channel0',
+        videoCodec: $('camCodec').value,
+        qualityPreset: $('camQuality').value,
+        tuyaEndpoint: $('tuyaEndpoint').value.trim(),
+        tuyaAccessId: $('tuyaAccessId').value.trim(),
+        tuyaAccessSecret: $('tuyaSecret').value,
+        tuyaDeviceId: $('tuyaDeviceId').value.trim(),
+      };
+    }
+
+    $('saveCamBtn').addEventListener('click', async () => {
+      const cam = collectCamera();
+      if (!cam.consentGranted) return showNotice('Please check the ezyKam+ consent box first.', 'err');
+      const res = await fetch('/api/camera', { method: 'PUT', headers: headers(true), body: JSON.stringify(cam) });
+      const data = await res.json();
+      if (!res.ok) return showNotice(data.error || 'Save failed', 'err');
+      showNotice('CP-E35Q camera settings saved!', 'ok');
+      pollStatus();
+    });
+
+    $('saveYtBtn').addEventListener('click', async () => {
+      const preset = $('ytPreset').value;
+      const body = {
+        mode: $('ytMode').value,
+        streamKey: $('ytKey').value.trim(),
+        splitGapSeconds: Number($('ytGap').value) || 40,
+        privacyStatus: $('ytPrivacy').value,
+        titleTemplate: $('ytTemplate').value.trim(),
+        autoRotate: preset !== 'off',
+        alignToMidnight: preset === 'midnight',
+        sessionDurationHours: preset === '12' ? 12 : 24,
+      };
+      const res = await fetch('/api/youtube', { method: 'PUT', headers: headers(true), body: JSON.stringify(body) });
+      const data = await res.json();
+      if (!res.ok) return showNotice(data.error || 'Save failed', 'err');
+      showNotice('YouTube 24-hour rotation schedule saved!', 'ok');
+      pollStatus();
+    });
+
+    $('refreshLogsBtn').addEventListener('click', loadLogs);
+
+    loadAll();
+    setInterval(pollStatus, 5000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+services:
+  ezystream-relay:
+    build: .
+    container_name: ezystream-relay
+    restart: unless-stopped
+    # Host networking enables local LAN ONVIF camera discovery and direct ezyKam+ RTSP access.
+    # If deploying on a remote cloud VPS with Tuya Cloud only, replace network_mode with:
+    #   ports: ["8787:8787"]
+    network_mode: host
+    environment:
+      - PORT=8787
+      - HOST=0.0.0.0
+      - DATA_DIR=/data
+      - TZ=Asia/Kolkata
+      - PAIRING_PIN=${PAIRING_PIN:-}
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-http://localhost:8787}
+      - YOUTUBE_CLIENT_ID=${YOUTUBE_CLIENT_ID:-}
+      - YOUTUBE_CLIENT_SECRET=${YOUTUBE_CLIENT_SECRET:-}
+    volumes:
+      - ezystream_data:/data
+
+volumes:
+  ezystream_data:

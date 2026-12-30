@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Permits connecting to a self-hosted LAN relay server (e.g., http://192.168.1.x:8787)
+         while HTTPS remains fully supported for cloud relay servers. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

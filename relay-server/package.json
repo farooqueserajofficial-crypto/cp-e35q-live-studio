@@ -1,0 +1,19 @@
+{
+  "name": "ezystream-relay-server",
+  "version": "1.0.0",
+  "description": "Headless 24/7 ezyKam+ (ONVIF/RTSP & Tuya Cloud) to YouTube Live RTMP relay with automatic 24-hour non-intermixing session rotation.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

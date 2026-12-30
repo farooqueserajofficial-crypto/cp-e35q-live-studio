@@ -1,0 +1,16 @@
+# Node / Relay Server
+node_modules/
+relay-server/.env
+relay-server/data/
+*.log
+
+# Android / Gradle
+android-app/.gradle/
+android-app/local.properties
+android-app/app/build/
+android-app/build/
+android-app/app/*.jks
+android-app/app/*.keystore
+*.iml
+.idea/
+.DS_Store
