@@ -1,5 +1,9 @@
 # CP-E35Q Live Studio — Professional Phone-Free YouTube Streaming for CP Plus CP-E35Q
 
+> **Direct Downloads (v2.0.0)**
+> - **Android App (Signed Universal APK, Android 7–15):** [Download CP-E35Q-Live-Studio-v2.0.0.apk](https://github.com/farooqueserajofficial-crypto/cp-e35q-live-studio/raw/v2.0.0/releases/v2.0.0/CP-E35Q-Live-Studio-v2.0.0.apk)
+> - **Headless 24/7 Relay Server (Windows / Linux / Pi / Docker):** [Download CP-E35Q-Relay-Server-v2.0.0.zip](https://github.com/farooqueserajofficial-crypto/cp-e35q-live-studio/raw/v2.0.0/releases/v2.0.0/CP-E35Q-Relay-Server-v2.0.0.zip)
+
 Engineered specifically for the **CP Plus CP-E35Q (3MP 2304×1296 @ 20fps, H.265 video, G.711A audio, 355° Pan / 59° Tilt, 2.4GHz Wi-Fi)** camera.
 
 ## Why Standard Apps Fail on CP Plus CP-E35Q (And How This App Fixes Every One)
