@@ -16,22 +16,27 @@ android {
         versionName = "2.0.0-CPE35Q"
     }
 
+    val releaseKeystore = file("release-keystore.jks")
     signingConfigs {
         create("release") {
-            storeFile = file("release-keystore.jks")
-            storePassword = System.getenv("EZYSTREAM_STORE_PASS") ?: "ezystream2026"
-            keyAlias = System.getenv("EZYSTREAM_KEY_ALIAS") ?: "ezystream"
-            keyPassword = System.getenv("EZYSTREAM_KEY_PASS") ?: "ezystream2026"
-            enableV1Signing = true
-            enableV2Signing = true
-            enableV3Signing = true
+            if (releaseKeystore.exists()) {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("EZYSTREAM_STORE_PASS") ?: ""
+                keyAlias = System.getenv("EZYSTREAM_KEY_ALIAS") ?: "ezystream"
+                keyPassword = System.getenv("EZYSTREAM_KEY_PASS") ?: ""
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (releaseKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

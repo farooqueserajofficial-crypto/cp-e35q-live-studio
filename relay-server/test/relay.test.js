@@ -352,3 +352,90 @@ test('formatSessionTitle formats camera name, ISO date, and session number', () 
   });
   assert.equal(title, 'CP-E35Q Roof - 2026-12-30 (Session #7)');
 });
+
+test('Regression: parseOnvifProbeMatch handles malformed percent encoding safely', () => {
+  const xml = `
+    <d:ProbeMatch>
+      <d:Scopes>onvif://www.onvif.org/name/Cam_100%_HD onvif://www.onvif.org/hardware/CP%ZZ</d:Scopes>
+      <d:XAddrs>http://192.168.1.88:8899/onvif/device_service</d:XAddrs>
+    </d:ProbeMatch>`;
+  const parsed = parseOnvifProbeMatch(xml, '192.168.1.88');
+  assert.equal(parsed.host, '192.168.1.88');
+  assert.equal(parsed.name, 'Cam 100% HD');
+  assert.equal(parsed.hardware, 'CP%ZZ');
+});
+
+test('Regression: probeCpE35qCamera unescapes XML entities in GetStreamUri and accurately detects absent PTZ', async () => {
+  const fakeFetch = async (_url, init) => {
+    const body = String(init.body || '');
+    if (body.includes('GetDeviceInformation')) {
+      return { ok: true, text: async () => '<tds:Model>CP-E35Q</tds:Model>' };
+    }
+    if (body.includes('GetCapabilities')) {
+      return {
+        ok: true,
+        text: async () => '<tt:Media><tt:XAddr>http://192.168.1.42:8899/onvif/media</tt:XAddr></tt:Media>',
+      };
+    }
+    if (body.includes('GetProfiles')) {
+      return {
+        ok: true,
+        text: async () => '<trt:Profiles token="p0"><tt:Encoding>H265</tt:Encoding></trt:Profiles>',
+      };
+    }
+    if (body.includes('GetStreamUri')) {
+      return {
+        ok: true,
+        text: async () => '<tt:Uri>rtsp://192.168.1.42:5543/live/channel0?ch=1&amp;sub=0</tt:Uri>',
+      };
+    }
+    return { ok: false, status: 404, statusText: 'Not Found', text: async () => '' };
+  };
+
+  const result = await probeCpE35qCamera({
+    host: '192.168.1.42',
+    onvifPort: 8899,
+    username: 'admin',
+    password: 'pw',
+    fetchImpl: fakeFetch,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.rtspPath, '/live/channel0?ch=1&sub=0');
+  assert.equal(result.ptzSupported, false);
+});
+
+test('Regression: status API redacts _rtmpUrl, masks short stream keys, and rejects invalid OAuth state', async () => {
+  const dir = makeTempDir();
+  const { app, store } = createRelayApp({
+    dataDir: dir,
+    spawnFn: () => createFakeProcess(),
+    sleepFn: async () => {},
+  });
+
+  store.updateCamera({ consentGranted: true, host: '192.168.1.50', password: 'pw' });
+  store.updateYouTube({ mode: 'stream_key', streamKey: 'shortkey' });
+  assert.equal(store.getSanitizedConfig().youtube.streamKey, '********');
+
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    const conn = await fetch(`${base}/api/stream/connect`, { method: 'POST' }).then((r) => r.json());
+    assert.equal(conn.ok, true);
+    assert.equal(conn.status.currentSession._rtmpUrl, undefined);
+
+    const status = await fetch(`${base}/api/stream/status`).then((r) => r.json());
+    assert.equal(status.currentSession._rtmpUrl, undefined);
+    assert.equal(typeof status.recentSessions[0].elapsedSeconds, 'number');
+
+    const badOauth = await fetch(`${base}/api/youtube/oauth/callback?code=abc&state=forged`);
+    assert.equal(badOauth.status, 400);
+
+    await fetch(`${base}/api/stream/disconnect`, { method: 'POST' });
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

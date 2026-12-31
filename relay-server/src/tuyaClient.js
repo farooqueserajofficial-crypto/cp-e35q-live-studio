@@ -63,6 +63,7 @@ export class TuyaCloudClient {
       method: method.toUpperCase(),
       headers,
       body: body || undefined,
+      signal: AbortSignal.timeout(10_000),
     });
 
     const data = await res.json().catch(() => ({}));
@@ -77,6 +78,9 @@ export class TuyaCloudClient {
       return this.cachedToken;
     }
     const result = await this._request('GET', '/v1.0/token?grant_type=1', null, false);
+    if (!result?.access_token) {
+      throw new Error('Tuya Cloud did not return an access token.');
+    }
     this.cachedToken = result.access_token;
     this.tokenExpiresAt = Date.now() + Number(result.expire_time || 7200) * 1000;
     return this.cachedToken;

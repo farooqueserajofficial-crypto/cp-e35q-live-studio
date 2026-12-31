@@ -1,3 +1,12 @@
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 /**
  * Minimal browser status page served at GET / on the relay server.
  * Useful for confirming the headless relay is reachable and completing YouTube OAuth sign-in.
@@ -26,15 +35,15 @@ export function renderStatusHtml({ status, config, oauthConfigured }) {
 <body>
   <div class="card">
     <h1 style="margin-top:0">EzyStream Headless Relay</h1>
-    <span class="badge">${status.status}</span>
+    <span class="badge">${escapeHtml(status.status)}</span>
     <p class="meta">
       Streaming runs independently on this relay server — your Android phone is only used to connect or disconnect.
     </p>
     <div class="box">
-      <div><strong>Camera:</strong> ${config.camera.cameraName} (${config.camera.sourceType === 'tuya_cloud' ? 'Tuya Cloud' : 'ezyKam+ ONVIF/RTSP'})</div>
+      <div><strong>Camera:</strong> ${escapeHtml(config.camera.cameraName)} (${config.camera.sourceType === 'tuya_cloud' ? 'Tuya Cloud' : 'ezyKam+ ONVIF/RTSP'})</div>
       <div><strong>Consent Granted:</strong> ${config.camera.consentGranted ? 'Yes' : 'Not yet'}</div>
-      <div><strong>Session Rotation:</strong> Every ${config.youtube.sessionDurationHours}h (${config.youtube.autoRotate ? 'Auto-split ON' : 'OFF'})</div>
-      ${session ? `<div><strong>Active Session:</strong> #${session.sessionNumber} — ${session.title}</div>` : '<div><strong>Active Session:</strong> None (disconnected)</div>'}
+      <div><strong>Session Rotation:</strong> Every ${escapeHtml(config.youtube.sessionDurationHours)}h (${config.youtube.autoRotate ? 'Auto-split ON' : 'OFF'})</div>
+      ${session ? `<div><strong>Active Session:</strong> #${escapeHtml(session.sessionNumber)} — ${escapeHtml(session.title)}</div>` : '<div><strong>Active Session:</strong> None (disconnected)</div>'}
     </div>
     ${
       oauthConfigured

@@ -85,9 +85,11 @@ object OnvifSoapClient {
             }.getOrNull() ?: continue
 
             val rawUri = extractTag(uriXml, "Uri") ?: continue
-            val parsed = runCatching { URL(rawUri.replaceFirst("rtsp://", "http://")) }.getOrNull()
+            val parsed = runCatching {
+                URL(rawUri.replaceFirst(Regex("^rtsp://", RegexOption.IGNORE_CASE), "http://"))
+            }.getOrNull()
             val rtspPort = parsed?.port?.takeIf { it > 0 } ?: 554
-            val rtspPath = (parsed?.path ?: "/live/channel0") + (parsed?.query?.let { "?$it" } ?: "")
+            val rtspPath = (parsed?.path?.ifBlank { "/live/channel0" } ?: "/live/channel0") + (parsed?.query?.let { "?$it" } ?: "")
 
             return@withContext CameraProbeResult(
                 ok = true,
@@ -108,6 +110,8 @@ object OnvifSoapClient {
             error = "CP-E35Q did not answer ONVIF on local Wi-Fi. Confirm firmware v2.21.051+ and ONVIF is toggled ON inside ezyKam+ (⋮ → ONVIF).",
         )
     }
+
+    private val secureRandom = SecureRandom()
 
     private fun soapPost(urlStr: String, bodyXml: String, user: String, pass: String): String {
         val envelope = buildEnvelope(bodyXml, user, pass)
@@ -131,25 +135,21 @@ object OnvifSoapClient {
     }
 
     private fun buildEnvelope(bodyXml: String, user: String, pass: String): String {
-        val nonce = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        val created = fmt.format(Date())
-        val sha1 = MessageDigest.getInstance("SHA-1").apply {
-            update(nonce)
-            update(created.toByteArray(Charsets.UTF_8))
-            update(pass.toByteArray(Charsets.UTF_8))
-        }.digest()
-        val digestB64 = Base64.encodeToString(sha1, Base64.NO_WRAP)
-        val nonceB64 = Base64.encodeToString(nonce, Base64.NO_WRAP)
+        val headerXml = if (user.isNotBlank()) {
+            val nonce = ByteArray(16).also { secureRandom.nextBytes(it) }
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val created = fmt.format(Date())
+            val sha1 = MessageDigest.getInstance("SHA-1").apply {
+                update(nonce)
+                update(created.toByteArray(Charsets.UTF_8))
+                update(pass.toByteArray(Charsets.UTF_8))
+            }.digest()
+            val digestB64 = Base64.encodeToString(sha1, Base64.NO_WRAP)
+            val nonceB64 = Base64.encodeToString(nonce, Base64.NO_WRAP)
 
-        return """<?xml version="1.0" encoding="UTF-8"?>
-<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
-            xmlns:tds="http://www.onvif.org/ver10/device/wsdl"
-            xmlns:trt="http://www.onvif.org/ver10/media/wsdl"
-            xmlns:tt="http://www.onvif.org/ver10/schema">
-  <s:Header>
+            """  <s:Header>
     <Security s:mustUnderstand="1" xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
       <UsernameToken>
         <Username>${escapeXml(user)}</Username>
@@ -158,7 +158,17 @@ object OnvifSoapClient {
         <Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">$created</Created>
       </UsernameToken>
     </Security>
-  </s:Header>
+  </s:Header>"""
+        } else {
+            ""
+        }
+
+        return """<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+            xmlns:tds="http://www.onvif.org/ver10/device/wsdl"
+            xmlns:trt="http://www.onvif.org/ver10/media/wsdl"
+            xmlns:tt="http://www.onvif.org/ver10/schema">
+$headerXml
   <s:Body>$bodyXml</s:Body>
 </s:Envelope>"""
     }
@@ -170,8 +180,15 @@ object OnvifSoapClient {
         .replace("\"", "&quot;")
         .replace("'", "&apos;")
 
+    private fun unescapeXml(str: String): String = str
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+
     private fun extractTag(xml: String, localName: String): String? {
         val re = Regex("<(?:[a-zA-Z0-9_-]+:)?$localName\\b[^>]*>([\\s\\S]*?)</(?:[a-zA-Z0-9_-]+:)?$localName>", RegexOption.IGNORE_CASE)
-        return re.find(xml)?.groupValues?.getOrNull(1)?.trim()
+        return re.find(xml)?.groupValues?.getOrNull(1)?.trim()?.let { unescapeXml(it) }
     }
 }

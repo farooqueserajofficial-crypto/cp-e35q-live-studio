@@ -406,14 +406,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshStatusOnce() {
         viewModelScope.launch {
-            api.fetchStatus(_ui.value.relayUrl, _ui.value.pairingPin).onSuccess { st ->
-                _ui.update {
-                    it.copy(
-                        streamStatus = st,
-                        relayHealth = RelayHealth(ok = true, cameraModel = st.cameraModel, status = st.status),
-                    )
-                }
-            }
+            api.fetchStatus(_ui.value.relayUrl, _ui.value.pairingPin).fold(
+                onSuccess = { st ->
+                    _ui.update {
+                        val prev = it.relayHealth
+                        it.copy(
+                            streamStatus = st,
+                            relayHealth = RelayHealth(
+                                ok = true,
+                                cameraModel = st.cameraModel,
+                                pinRequired = prev?.pinRequired ?: false,
+                                oauthConfigured = prev?.oauthConfigured ?: it.oauthConfigured,
+                                status = st.status,
+                            ),
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _ui.update {
+                        val prev = it.relayHealth
+                        it.copy(
+                            relayHealth = RelayHealth(
+                                ok = false,
+                                cameraModel = prev?.cameraModel ?: it.camera.cameraModel,
+                                pinRequired = prev?.pinRequired ?: false,
+                                oauthConfigured = prev?.oauthConfigured ?: it.oauthConfigured,
+                                status = "offline",
+                                error = err.message,
+                            ),
+                        )
+                    }
+                },
+            )
         }
     }
 

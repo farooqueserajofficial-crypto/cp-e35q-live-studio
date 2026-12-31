@@ -48,10 +48,19 @@ function buildSoapEnvelope(bodyXml, username, password) {
 </s:Envelope>`;
 }
 
+function unescapeXml(str) {
+  return String(str)
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&amp;', '&');
+}
+
 function extractTag(xml, localName) {
   const re = new RegExp(`<(?:[a-zA-Z0-9_-]+:)?${localName}\\b[^>]*>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${localName}>`, 'i');
   const match = xml.match(re);
-  return match ? match[1].trim() : null;
+  return match ? unescapeXml(match[1].trim()) : null;
 }
 
 /**
@@ -243,11 +252,16 @@ export class OnvifCameraClient {
       return { ok: true, direction: 'stop' };
     }
 
+    const rawSpeed = Number(speed);
+    const safeSpeed = Number.isFinite(rawSpeed) ? Math.min(Math.max(Math.abs(rawSpeed), 0.05), 1.0) : 0.5;
+    const rawDuration = Number(durationMs);
+    const safeDuration = Number.isFinite(rawDuration) ? Math.min(Math.max(rawDuration, 0), 5000) : 450;
+
     const vector = {
-      left: { x: -Math.abs(speed), y: 0 },
-      right: { x: Math.abs(speed), y: 0 },
-      up: { x: 0, y: Math.abs(speed) },
-      down: { x: 0, y: -Math.abs(speed) },
+      left: { x: -safeSpeed, y: 0 },
+      right: { x: safeSpeed, y: 0 },
+      up: { x: 0, y: safeSpeed },
+      down: { x: 0, y: -safeSpeed },
     }[direction];
 
     if (!vector) {
@@ -265,8 +279,8 @@ export class OnvifCameraClient {
       'http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove'
     );
 
-    if (durationMs > 0) {
-      await new Promise((r) => setTimeout(r, durationMs));
+    if (safeDuration > 0) {
+      await new Promise((r) => setTimeout(r, safeDuration));
       await this.ptzMove(profileToken, 'stop').catch(() => {});
     }
 

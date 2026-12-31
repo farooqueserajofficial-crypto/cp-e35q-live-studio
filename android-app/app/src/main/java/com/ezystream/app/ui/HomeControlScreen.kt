@@ -235,7 +235,9 @@ fun HomeControlScreen(
                         if (!session.watchUrl.isNullOrBlank()) {
                             OutlinedButton(
                                 onClick = {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.watchUrl)))
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.watchUrl)))
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -348,5 +350,5 @@ fun formatDuration(totalSeconds: Long): String {
     val h = safe / 3600
     val m = (safe % 3600) / 60
     val s = safe % 60
-    return String.format("%02dh %02dm %02ds", h, m, s)
+    return String.format(java.util.Locale.US, "%02dh %02dm %02ds", h, m, s)
 }

@@ -110,7 +110,9 @@ export class StateStore {
         ...youtube,
         hasStreamKey: Boolean(youtube.streamKey),
         streamKey: youtube.streamKey
-          ? `${youtube.streamKey.slice(0, 4)}****${youtube.streamKey.slice(-4)}`
+          ? youtube.streamKey.length <= 8
+            ? '********'
+            : `${youtube.streamKey.slice(0, 4)}****${youtube.streamKey.slice(-4)}`
           : '',
         oauthConnected: Boolean(youtube.oauthTokens?.refresh_token || youtube.oauthTokens?.access_token),
         channelTitle: youtube.oauthTokens?.channelTitle || null,
@@ -131,6 +133,14 @@ export class StateStore {
       if (key in DEFAULT_STATE.camera) {
         next[key] = value;
       }
+    }
+    if (next.port !== undefined) {
+      const p = Number(next.port);
+      next.port = Number.isInteger(p) && p >= 1 && p <= 65535 ? p : DEFAULT_STATE.camera.port;
+    }
+    if (next.onvifPort !== undefined) {
+      const p = Number(next.onvifPort);
+      next.onvifPort = Number.isInteger(p) && p >= 1 && p <= 65535 ? p : DEFAULT_STATE.camera.onvifPort;
     }
     if (patch?.consentGranted === true && !current.consentGrantedAt) {
       next.consentGrantedAt = new Date().toISOString();

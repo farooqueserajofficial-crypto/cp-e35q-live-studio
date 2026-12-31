@@ -199,16 +199,18 @@ fun CameraConsentScreen(
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = {
-                        val launchIntent = context.packageManager.getLaunchIntentForPackage("com.cpplusworld.ezykamp")
-                        if (launchIntent != null) {
-                            context.startActivity(launchIntent)
-                        } else {
-                            context.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://play.google.com/store/apps/details?id=com.cpplusworld.ezykamp")
+                        runCatching {
+                            val launchIntent = context.packageManager.getLaunchIntentForPackage("com.cpplusworld.ezykamp")
+                            if (launchIntent != null) {
+                                context.startActivity(launchIntent)
+                            } else {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://play.google.com/store/apps/details?id=com.cpplusworld.ezykamp")
+                                    )
                                 )
-                            )
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
