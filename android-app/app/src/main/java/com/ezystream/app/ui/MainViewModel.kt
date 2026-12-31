@@ -370,7 +370,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _ui.update { it.copy(isLoadingSnapshot = true, errorMessage = null) }
             api.fetchSnapshotBytes(_ui.value.relayUrl, _ui.value.pairingPin).fold(
                 onSuccess = { bytes ->
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    }
                     _ui.update {
                         it.copy(
                             isLoadingSnapshot = false,

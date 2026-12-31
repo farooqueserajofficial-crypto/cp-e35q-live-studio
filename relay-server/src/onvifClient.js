@@ -163,16 +163,18 @@ export class OnvifCameraClient {
     const mediaBlock = xml.match(/<(?:[a-zA-Z0-9_-]+:)?Media\b[^>]*>([\s\S]*?)<\/(?:[a-zA-Z0-9_-]+:)?Media>/i);
     const ptzBlock = xml.match(/<(?:[a-zA-Z0-9_-]+:)?PTZ\b[^>]*>([\s\S]*?)<\/(?:[a-zA-Z0-9_-]+:)?PTZ>/i);
 
+    const ptzXAddr = ptzBlock && extractTag(ptzBlock[1], 'XAddr');
     this.mediaServiceUrl =
       (mediaBlock && extractTag(mediaBlock[1], 'XAddr')) ||
       `http://${this.host}:${this.onvifPort}/onvif/media_service`;
     this.ptzServiceUrl =
-      (ptzBlock && extractTag(ptzBlock[1], 'XAddr')) ||
+      ptzXAddr ||
       `http://${this.host}:${this.onvifPort}/onvif/ptz_service`;
 
     return {
       mediaServiceUrl: this.mediaServiceUrl,
       ptzServiceUrl: this.ptzServiceUrl,
+      ptzCapable: Boolean(ptzBlock),
     };
   }
 
@@ -359,7 +361,7 @@ export async function probeCpE35qCamera({ host, onvifPort, username = 'admin', p
           rtspPath: parsedRtsp.pathname + (parsedRtsp.search || ''),
           rawRtspUri: stream.rawUri,
           snapshotUri,
-          ptzSupported: Boolean(endpoints.ptzServiceUrl),
+          ptzSupported: Boolean(endpoints.ptzCapable),
         };
       }
     } catch {
