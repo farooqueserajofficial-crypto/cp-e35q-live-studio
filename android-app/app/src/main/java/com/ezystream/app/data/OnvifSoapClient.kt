@@ -77,7 +77,7 @@ object OnvifSoapClient {
                           <tt:Stream>RTP-Unicast</tt:Stream>
                           <tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport>
                         </trt:StreamSetup>
-                        <trt:ProfileToken>$profileToken</trt:ProfileToken>
+                        <trt:ProfileToken>${escapeXml(profileToken)}</trt:ProfileToken>
                       </trt:GetStreamUri>""".trimIndent(),
                     username,
                     password,
@@ -152,7 +152,7 @@ object OnvifSoapClient {
   <s:Header>
     <Security s:mustUnderstand="1" xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">
       <UsernameToken>
-        <Username>$user</Username>
+        <Username>${escapeXml(user)}</Username>
         <Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">$digestB64</Password>
         <Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">$nonceB64</Nonce>
         <Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">$created</Created>
@@ -162,6 +162,13 @@ object OnvifSoapClient {
   <s:Body>$bodyXml</s:Body>
 </s:Envelope>"""
     }
+
+    private fun escapeXml(str: String): String = str
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
 
     private fun extractTag(xml: String, localName: String): String? {
         val re = Regex("<(?:[a-zA-Z0-9_-]+:)?$localName\\b[^>]*>([\\s\\S]*?)</(?:[a-zA-Z0-9_-]+:)?$localName>", RegexOption.IGNORE_CASE)

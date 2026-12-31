@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { StateStore } from './store.js';
 import { discoverOnvifCameras, buildRtspUrl, probeTcpPort } from './onvifDiscovery.js';
 import { OnvifCameraClient, probeCpE35qCamera } from './onvifClient.js';
@@ -11,6 +11,15 @@ import { StreamManager } from './streamManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 
 export function createRelayApp(options = {}) {
   const dataDir = options.dataDir || process.env.DATA_DIR || './data';
@@ -85,9 +94,13 @@ export function createRelayApp(options = {}) {
   });
 
   app.post('/api/camera/discover', async (req, res) => {
-    const timeoutMs = Math.min(Math.max(Number(req.body?.timeoutMs) || 2500, 500), 8000);
-    const cameras = await discoverOnvifCameras(timeoutMs);
-    res.json({ ok: true, cameras });
+    try {
+      const timeoutMs = Math.min(Math.max(Number(req.body?.timeoutMs) || 2500, 500), 8000);
+      const cameras = await discoverOnvifCameras(timeoutMs);
+      res.json({ ok: true, cameras });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
   });
 
   /**
@@ -236,12 +249,12 @@ export function createRelayApp(options = {}) {
       res.type('html').send(
         `<html><body style="font-family:system-ui,sans-serif;background:#090d16;color:#f8fafc;padding:32px">
           <h2>YouTube Channel Connected!</h2>
-          <p>Channel: <strong>${tokens.channelTitle || 'Authorized Account'}</strong></p>
+          <p>Channel: <strong>${escapeHtml(tokens.channelTitle || 'Authorized Account')}</strong></p>
           <p>You can return to CP-E35Q Live Studio and tap Connect.</p>
         </body></html>`
       );
     } catch (err) {
-      res.status(500).send(`YouTube authorization failed: ${err.message}`);
+      res.status(500).type('text/plain').send(`YouTube authorization failed: ${err.message}`);
     }
   });
 
@@ -262,13 +275,21 @@ export function createRelayApp(options = {}) {
   });
 
   app.post('/api/stream/disconnect', async (_req, res) => {
-    const status = await streamManager.disconnect('user_disconnect');
-    res.json({ ok: true, status });
+    try {
+      const status = await streamManager.disconnect('user_disconnect');
+      res.json({ ok: true, status });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message, status: streamManager.getStatus() });
+    }
   });
 
   app.post('/api/stream/rotate', async (_req, res) => {
-    const status = await streamManager.rotateSessionNow('manual_rotate');
-    res.json({ ok: true, status });
+    try {
+      const status = await streamManager.rotateSessionNow('manual_rotate');
+      res.json({ ok: true, status });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message, status: streamManager.getStatus() });
+    }
   });
 
   app.get('/api/sessions', (_req, res) => {
@@ -284,7 +305,7 @@ export function createRelayApp(options = {}) {
   return { app, store, streamManager, youtubeClient };
 }
 
-const isMain = process.argv[1] && new URL(`file://${process.argv[1]}`).href === import.meta.url;
+const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 if (isMain) {
   const port = Number(process.env.PORT || 8787);
   const host = process.env.HOST || '0.0.0.0';

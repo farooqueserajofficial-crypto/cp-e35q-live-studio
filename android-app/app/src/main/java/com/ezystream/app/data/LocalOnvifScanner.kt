@@ -98,15 +98,17 @@ object LocalOnvifScanner {
 
         var host = fallbackIp
         var onvifPort = 80
+        var parsedXAddr = false
         for (addr in xaddrs) {
             runCatching {
                 val url = URL(addr)
                 if (!url.host.isNullOrBlank()) {
                     host = url.host
                     onvifPort = if (url.port > 0) url.port else 80
+                    parsedXAddr = true
                 }
             }
-            if (host.isNotBlank()) break
+            if (parsedXAddr) break
         }
 
         var name = "ezyKam+ Camera"

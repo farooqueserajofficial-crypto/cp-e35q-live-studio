@@ -43,7 +43,7 @@ export function buildFfmpegArgs({
   const args = ['-hide_banner', '-loglevel', 'warning', '-stats'];
 
   if (isRtsp) {
-    args.push('-rtsp_transport', 'tcp', '-stimeout', '10000000');
+    args.push('-rtsp_transport', 'tcp', '-timeout', '10000000');
   } else {
     args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5');
   }
@@ -147,21 +147,23 @@ export class StreamManager extends EventEmitter {
   getStatus() {
     const now = Date.now();
     const { camera } = this.store.getState();
-    const session = this.currentSession
-      ? {
-          ...this.currentSession,
-          elapsedSeconds: Math.max(
-            0,
-            Math.floor((now - new Date(this.currentSession.startedAt).getTime()) / 1000)
-          ),
-          remainingSeconds: this.currentSession.nextRotationAt
-            ? Math.max(
-                0,
-                Math.floor((new Date(this.currentSession.nextRotationAt).getTime() - now) / 1000)
-              )
-            : null,
-        }
-      : null;
+    let session = null;
+    if (this.currentSession) {
+      const { _rtmpUrl, ...publicSession } = this.currentSession;
+      session = {
+        ...publicSession,
+        elapsedSeconds: Math.max(
+          0,
+          Math.floor((now - new Date(this.currentSession.startedAt).getTime()) / 1000)
+        ),
+        remainingSeconds: this.currentSession.nextRotationAt
+          ? Math.max(
+              0,
+              Math.floor((new Date(this.currentSession.nextRotationAt).getTime() - now) / 1000)
+            )
+          : null,
+      };
+    }
 
     return {
       status: this.status,
@@ -372,6 +374,8 @@ export class StreamManager extends EventEmitter {
       throw err;
     }
 
+    if (this._stopping) return;
+
     const sessionRecord = {
       id: crypto.randomUUID(),
       sessionNumber,
@@ -547,6 +551,9 @@ export class StreamManager extends EventEmitter {
     this.reconnectAttempts += 1;
     this._emitStatus();
 
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+    }
     const delayMs = Math.min(3000 * Math.pow(1.5, Math.min(this.reconnectAttempts - 1, 6)), 30_000);
     this.reconnectTimer = setTimeout(async () => {
       if (this._stopping || this._rotating || !this.currentSession) return;
