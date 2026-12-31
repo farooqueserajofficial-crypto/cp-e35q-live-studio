@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { StateStore } from './store.js';
@@ -11,6 +12,30 @@ import { StreamManager } from './streamManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
+const ENV_FILE = path.resolve(__dirname, '../.env');
+
+function loadDotEnv(filePath = ENV_FILE) {
+  if (!fs.existsSync(filePath)) return;
+  try {
+    const content = fs.readFileSync(filePath, 'utf8');
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // ignore unreadable .env
+  }
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -75,10 +100,22 @@ export function createRelayApp(options = {}) {
     });
   });
 
+  const getEnrichedRecentSessions = (statusObj) => {
+    const active = statusObj?.currentSession;
+    return store.getSanitizedConfig().recentSessions.map((s) =>
+      active && s.id === active.id
+        ? { ...s, elapsedSeconds: active.elapsedSeconds, remainingSeconds: active.remainingSeconds }
+        : s
+    );
+  };
+
   app.get('/api/config', (_req, res) => {
+    const status = streamManager.getStatus();
+    const config = store.getSanitizedConfig();
+    config.recentSessions = getEnrichedRecentSessions(status);
     res.json({
-      config: store.getSanitizedConfig(),
-      status: streamManager.getStatus(),
+      config,
+      status,
       oauthConfigured: youtubeClient.isOAuthConfigured(),
     });
   });
@@ -124,6 +161,8 @@ export function createRelayApp(options = {}) {
         const isH265 = /265|hevc/i.test(result.videoEncoding || 'H265');
         store.updateCamera({
           host: merged.host,
+          username: merged.username,
+          password: merged.password,
           onvifPort: result.onvifPort || merged.onvifPort,
           port: result.rtspPort,
           streamPath: result.rtspPath,
@@ -240,8 +279,12 @@ export function createRelayApp(options = {}) {
 
   app.get('/api/youtube/oauth/callback', async (req, res) => {
     const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
     if (!code) {
-      return res.status(400).send('Missing OAuth authorization code.');
+      return res.status(400).type('text/plain').send('Missing OAuth authorization code.');
+    }
+    if (typeof youtubeClient.consumeOAuthState === 'function' && !youtubeClient.consumeOAuthState(state)) {
+      return res.status(400).type('text/plain').send('Invalid or expired OAuth state. Please start YouTube sign-in again.');
     }
     try {
       const tokens = await youtubeClient.exchangeCodeForTokens(code);
@@ -259,9 +302,10 @@ export function createRelayApp(options = {}) {
   });
 
   app.get('/api/stream/status', (_req, res) => {
+    const status = streamManager.getStatus();
     res.json({
-      ...streamManager.getStatus(),
-      recentSessions: store.getSanitizedConfig().recentSessions,
+      ...status,
+      recentSessions: getEnrichedRecentSessions(status),
     });
   });
 
@@ -293,8 +337,9 @@ export function createRelayApp(options = {}) {
   });
 
   app.get('/api/sessions', (_req, res) => {
+    const status = streamManager.getStatus();
     res.json({
-      sessions: store.getSanitizedConfig().recentSessions,
+      sessions: getEnrichedRecentSessions(status),
     });
   });
 
@@ -307,11 +352,12 @@ export function createRelayApp(options = {}) {
 
 const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 if (isMain) {
+  loadDotEnv();
   const port = Number(process.env.PORT || 8787);
   const host = process.env.HOST || '0.0.0.0';
   const { app, store, streamManager } = createRelayApp();
 
-  app.listen(port, host, async () => {
+  const server = app.listen(port, host, async () => {
     console.log(`[CP-E35Q Live Studio Relay] Listening on http://${host}:${port}`);
     if (store.getState().desiredConnected && store.getState().camera.consentGranted) {
       console.log('[CP-E35Q Live Studio Relay] Restoring previous active stream session...');
@@ -323,11 +369,17 @@ if (isMain) {
     }
   });
 
+  let shuttingDown = false;
   for (const sig of ['SIGINT', 'SIGTERM']) {
     process.on(sig, async () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
       console.log(`[CP-E35Q Live Studio Relay] Received ${sig}, shutting down cleanly...`);
+      streamManager._stopping = true;
+      streamManager._clearTimers();
       await streamManager._stopFfmpegProcess();
-      process.exit(0);
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 2000).unref();
     });
   }
 }

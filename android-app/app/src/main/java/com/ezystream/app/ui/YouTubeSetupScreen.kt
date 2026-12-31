@@ -143,8 +143,14 @@ fun YouTubeSetupScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            val oauthUrl = "${ui.relayUrl.trimEnd('/')}/api/youtube/oauth/start"
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(oauthUrl)))
+                            val base = ui.relayUrl.trim().trimEnd('/').let {
+                                if (it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)) it else "http://$it"
+                            }
+                            val pinParam = ui.pairingPin.trim().takeIf { it.isNotEmpty() }?.let { "?pin=${Uri.encode(it)}" } ?: ""
+                            val oauthUrl = "$base/api/youtube/oauth/start$pinParam"
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(oauthUrl)))
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -275,8 +281,15 @@ fun YouTubeSetupScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Session #${rec.sessionNumber} • ${rec.title}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                            val displayedSeconds = if (rec.status == "live") {
+                                rec.elapsedSeconds.takeIf { it > 0L }
+                                    ?: ui.streamStatus.currentSession?.takeIf { it.id == rec.id }?.elapsedSeconds
+                                    ?: 0L
+                            } else {
+                                rec.durationSeconds
+                            }
                             Text(
-                                text = "${rec.status.uppercase()} • ${formatDuration(if (rec.status == "live") rec.elapsedSeconds else rec.durationSeconds)}",
+                                text = "${rec.status.uppercase()} • ${formatDuration(displayedSeconds)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (rec.status == "live") EmeraldLive else TextMuted,
                             )
@@ -284,7 +297,9 @@ fun YouTubeSetupScreen(
                         if (!rec.watchUrl.isNullOrBlank()) {
                             IconButton(
                                 onClick = {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rec.watchUrl)))
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rec.watchUrl)))
+                                    }
                                 }
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Watch", tint = SkyAccent)

@@ -1,4 +1,5 @@
 @echo off
+cd /d "%~dp0"
 title CP-E35Q Live Studio — Headless YouTube Relay
 echo ========================================================
 echo   CP Plus CP-E35Q Live Studio — Relay Setup (Windows)

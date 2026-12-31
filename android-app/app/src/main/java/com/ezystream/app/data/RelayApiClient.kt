@@ -149,9 +149,10 @@ class RelayApiClient {
                     put("autoSave", true)
                 }
                 val res = request("POST", "${normalizeUrl(baseUrl)}/api/camera/probe", pin, payload.toString())
-                val json = JSONObject(res.body)
-                if (!json.optBoolean("ok", false)) {
-                    throw IllegalStateException(json.optString("error", "Probe failed"))
+                val json = runCatching { JSONObject(res.body) }.getOrNull()
+                    ?: throw IllegalStateException("Relay HTTP error ${res.code}")
+                if (res.code !in 200..299 || !json.optBoolean("ok", false)) {
+                    throw IllegalStateException(json.optString("error", "Probe failed (HTTP ${res.code})"))
                 }
                 val info = json.optJSONObject("deviceInfo")
                 CameraProbeResult(
@@ -187,10 +188,11 @@ class RelayApiClient {
                     put("tuyaStreamType", camera.tuyaStreamType)
                 }
                 val res = request("POST", "${normalizeUrl(baseUrl)}/api/camera/test", pin, payload.toString())
-                val json = JSONObject(res.body)
-                if (!json.optBoolean("ok", false)) {
+                val json = runCatching { JSONObject(res.body) }.getOrNull()
+                    ?: throw IllegalStateException("Relay HTTP error ${res.code}")
+                if (res.code !in 200..299 || !json.optBoolean("ok", false)) {
                     throw IllegalStateException(
-                        json.optString("message").ifBlank { json.optString("error", "Camera test failed") }
+                        json.optString("message").ifBlank { json.optString("error", "Camera test failed (HTTP ${res.code})") }
                     )
                 }
                 json.optString("message", "CP-E35Q reachable!")
@@ -387,7 +389,15 @@ class RelayApiClient {
         }
     }
 
-    private fun normalizeUrl(url: String): String = url.trim().trimEnd('/')
+    private fun normalizeUrl(url: String): String {
+        val trimmed = url.trim().trimEnd('/')
+        if (trimmed.isEmpty()) return trimmed
+        return if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+    }
 
     private fun request(method: String, urlStr: String, pin: String, body: String?): HttpResponse {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {

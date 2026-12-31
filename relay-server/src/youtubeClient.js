@@ -1,7 +1,10 @@
+import crypto from 'node:crypto';
+
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
 const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube';
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
 /**
  * YouTube Data API v3 Live Streaming client for automatic, cleanly-separated 24-hour broadcasts.
@@ -15,13 +18,36 @@ export class YouTubeLiveClient {
     this.redirectUri = redirectUri;
     this.store = store;
     this.fetch = fetchImpl;
+    this._pendingOAuthStates = new Map();
   }
 
   isOAuthConfigured() {
     return Boolean(this.clientId && this.clientSecret);
   }
 
-  buildAuthUrl(state = 'ezystream') {
+  createOAuthState() {
+    const now = Date.now();
+    for (const [k, exp] of this._pendingOAuthStates.entries()) {
+      if (exp <= now) this._pendingOAuthStates.delete(k);
+    }
+    if (this._pendingOAuthStates.size >= 50) {
+      const oldestKey = this._pendingOAuthStates.keys().next().value;
+      this._pendingOAuthStates.delete(oldestKey);
+    }
+    const state = crypto.randomBytes(24).toString('base64url');
+    this._pendingOAuthStates.set(state, now + OAUTH_STATE_TTL_MS);
+    return state;
+  }
+
+  consumeOAuthState(state) {
+    if (!state || typeof state !== 'string') return false;
+    const exp = this._pendingOAuthStates.get(state);
+    if (!exp) return false;
+    this._pendingOAuthStates.delete(state);
+    return exp > Date.now();
+  }
+
+  buildAuthUrl(state = this.createOAuthState()) {
     if (!this.isOAuthConfigured()) {
       throw new Error('YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET are not configured on the relay server.');
     }
@@ -50,8 +76,9 @@ export class YouTubeLiveClient {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      signal: AbortSignal.timeout(15_000),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) {
       throw new Error(`Google OAuth exchange failed: ${data.error_description || data.error || res.status}`);
     }
@@ -96,8 +123,9 @@ export class YouTubeLiveClient {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      signal: AbortSignal.timeout(15_000),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || data.error) {
       throw new Error(`YouTube token refresh failed: ${data.error_description || data.error || res.status}`);
     }
@@ -120,6 +148,7 @@ export class YouTubeLiveClient {
         'Content-Type': 'application/json',
       },
       body: bodyObj ? JSON.stringify(bodyObj) : undefined,
+      signal: AbortSignal.timeout(15_000),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -171,11 +200,14 @@ export class YouTubeLiveClient {
     );
 
     const ingestion = stream.cdn?.ingestionInfo || {};
+    if (!ingestion.ingestionAddress || !ingestion.streamName) {
+      throw new Error('YouTube API did not return an RTMP ingestion address or stream name.');
+    }
     return {
       broadcastId: broadcast.id,
       streamId: stream.id,
       watchUrl: `https://www.youtube.com/watch?v=${broadcast.id}`,
-      rtmpUrl: `${ingestion.ingestionAddress}/${ingestion.streamName}`,
+      rtmpUrl: `${ingestion.ingestionAddress.replace(/\/+$/, '')}/${ingestion.streamName}`,
     };
   }
 

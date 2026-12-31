@@ -52,13 +52,21 @@ export function parseOnvifProbeMatch(xml, remoteIp = '') {
     }
   }
 
+  const safeDecode = (val) => {
+    try {
+      return decodeURIComponent(val);
+    } catch {
+      return val;
+    }
+  };
+
   let name = 'ONVIF Camera';
   let hardware = '';
   for (const scope of scopes) {
     const nameMatch = scope.match(/onvif:\/\/www\.onvif\.org\/name\/(.+)/i);
-    if (nameMatch) name = decodeURIComponent(nameMatch[1].replace(/_/g, ' '));
+    if (nameMatch) name = safeDecode(nameMatch[1].replace(/_/g, ' '));
     const hwMatch = scope.match(/onvif:\/\/www\.onvif\.org\/hardware\/(.+)/i);
-    if (hwMatch) hardware = decodeURIComponent(hwMatch[1]);
+    if (hwMatch) hardware = safeDecode(hwMatch[1]);
   }
 
   return {
@@ -122,7 +130,7 @@ export async function discoverOnvifCameras(timeoutMs = 2500) {
  * Builds the RTSP URL for an ezyKam+ camera from structured fields or a custom URL.
  */
 export function buildRtspUrl(camera) {
-  if (camera.customRtspUrl && camera.customRtspUrl.trim().startsWith('rtsp://')) {
+  if (camera.customRtspUrl && /^rtsp:\/\//i.test(camera.customRtspUrl.trim())) {
     return camera.customRtspUrl.trim();
   }
   const host = (camera.host || '').trim();

@@ -321,8 +321,20 @@
     const $ = (id) => document.getElementById(id);
     const pinKey = 'cpe35q_pin';
     $('pinInput').value = localStorage.getItem(pinKey) || '';
+
+    function updateOAuthLink() {
+      const link = document.querySelector('#ytOauthFields a[href^="/api/youtube/oauth/start"]');
+      if (!link) return;
+      const pin = $('pinInput').value.trim();
+      link.href = pin
+        ? `/api/youtube/oauth/start?pin=${encodeURIComponent(pin)}`
+        : '/api/youtube/oauth/start';
+    }
+    updateOAuthLink();
+
     $('pinInput').addEventListener('change', () => {
       localStorage.setItem(pinKey, $('pinInput').value.trim());
+      updateOAuthLink();
       loadAll();
     });
 
@@ -349,6 +361,15 @@
       return `${h}:${m}:${sec}`;
     }
 
+    function isSafeHttpUrl(url) {
+      try {
+        const parsed = new URL(String(url));
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    }
+
     document.querySelectorAll('.tab').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
@@ -373,12 +394,13 @@
     });
 
     let currentStatus = null;
+    let lastSnapshotObjectUrl = null;
 
     function renderStatus(st) {
       currentStatus = st;
       const pill = $('statusPill');
       pill.className = 'pill ' + (st.status === 'live' ? 'live' : st.status === 'rotating' || st.status === 'connecting' || st.status === 'reconnecting' ? 'rotating' : st.status === 'error' ? 'error' : '');
-      $('statusText').textContent = st.status.toUpperCase();
+      $('statusText').textContent = (st.status || 'unknown').toUpperCase();
 
       const active = ['live', 'connecting', 'rotating', 'reconnecting'].includes(st.status);
       const btn = $('toggleBtn');
@@ -395,7 +417,7 @@
       $('mElapsed').textContent = s ? fmtSec(s.elapsedSeconds) : '00:00:00';
       $('mRemaining').textContent = s && s.remainingSeconds != null ? fmtSec(s.remainingSeconds) : '--';
       const watch = $('watchLink');
-      if (s?.watchUrl) {
+      if (s?.watchUrl && isSafeHttpUrl(s.watchUrl)) {
         watch.href = s.watchUrl;
         watch.classList.remove('hidden');
       } else {
@@ -404,58 +426,102 @@
 
       const list = $('sessionsList');
       const items = st.recentSessions || [];
-      list.innerHTML = items.length
-        ? items.map((r) => `
-          <div class="session-item">
-            <div>
-              <strong>Session #${r.sessionNumber}</strong> — ${r.title}<br/>
-              <span style="color:var(--muted)">${r.status.toUpperCase()} • ${fmtSec(r.status === 'live' ? r.elapsedSeconds : r.durationSeconds)} ${r.endReason ? '• ' + r.endReason : ''}</span>
-            </div>
-            ${r.watchUrl ? `<a class="btn" href="${r.watchUrl}" target="_blank" rel="noopener" style="text-decoration:none">Watch</a>` : ''}
-          </div>
-        `).join('')
-        : '<p class="muted">No sessions recorded yet.</p>';
+      list.textContent = '';
+      if (!items.length) {
+        const empty = document.createElement('p');
+        empty.className = 'muted';
+        empty.textContent = 'No sessions recorded yet.';
+        list.appendChild(empty);
+        return;
+      }
+
+      for (const r of items) {
+        const item = document.createElement('div');
+        item.className = 'session-item';
+
+        const info = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = `Session #${r.sessionNumber}`;
+        info.appendChild(strong);
+        info.appendChild(document.createTextNode(` — ${r.title || 'Session'}`));
+        info.appendChild(document.createElement('br'));
+
+        const meta = document.createElement('span');
+        meta.style.color = 'var(--muted)';
+        let seconds = r.durationSeconds;
+        if (r.status === 'live') {
+          if (typeof r.elapsedSeconds === 'number') {
+            seconds = r.elapsedSeconds;
+          } else if (s && s.id === r.id && typeof s.elapsedSeconds === 'number') {
+            seconds = s.elapsedSeconds;
+          } else if (r.startedAt) {
+            seconds = Math.max(0, Math.floor((Date.now() - new Date(r.startedAt).getTime()) / 1000));
+          }
+        }
+        const reasonSuffix = r.endReason ? ` • ${r.endReason}` : '';
+        meta.textContent = `${String(r.status || 'completed').toUpperCase()} • ${fmtSec(seconds)}${reasonSuffix}`;
+        info.appendChild(meta);
+        item.appendChild(info);
+
+        if (r.watchUrl && isSafeHttpUrl(r.watchUrl)) {
+          const a = document.createElement('a');
+          a.className = 'btn';
+          a.href = r.watchUrl;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.style.textDecoration = 'none';
+          a.textContent = 'Watch';
+          item.appendChild(a);
+        }
+
+        list.appendChild(item);
+      }
     }
 
     async function loadAll() {
-      const res = await fetch('/api/config', { headers: headers() });
-      if (!res.ok) {
-        showNotice('Enter your Pairing PIN in the top bar if configured on the server.', 'err');
-        return;
+      try {
+        const res = await fetch('/api/config', { headers: headers() });
+        if (!res.ok) {
+          showNotice('Enter your Pairing PIN in the top bar if configured on the server.', 'err');
+          return;
+        }
+        const data = await res.json();
+        const c = data.config.camera;
+        const y = data.config.youtube;
+
+        $('camConsent').checked = Boolean(c.consentGranted);
+        $('camName').value = c.cameraName || 'CP Plus CP-E35Q';
+        $('camSource').value = c.sourceType || 'onvif_rtsp';
+        $('camSource').dispatchEvent(new Event('change'));
+        $('camHost').value = c.host || '';
+        $('camOnvifPort').value = c.onvifPort || 8899;
+        $('camPort').value = c.port || 5543;
+        $('camUser').value = c.username || 'admin';
+        $('camPass').value = c.password || '';
+        $('camPath').value = c.streamPath || '/live/channel0';
+        $('camCodec').value = c.videoCodec || 'h265_to_h264';
+        $('camQuality').value = c.qualityPreset || '1080p';
+        $('tuyaEndpoint').value = c.tuyaEndpoint || 'https://openapi.tuyain.com';
+        $('tuyaAccessId').value = c.tuyaAccessId || '';
+        $('tuyaSecret').value = c.tuyaAccessSecret || '';
+        $('tuyaDeviceId').value = c.tuyaDeviceId || '';
+
+        $('ytMode').value = y.mode || 'stream_key';
+        $('ytMode').dispatchEvent(new Event('change'));
+        $('ytKey').value = y.streamKey || '';
+        $('ytGap').value = y.splitGapSeconds || 40;
+        $('ytPrivacy').value = y.privacyStatus || 'unlisted';
+        $('ytTemplate').value = y.titleTemplate || '{cameraName} - {date} (Session #{sessionNumber})';
+        const roundedHours = Math.round(y.sessionDurationHours || 24);
+        $('ytPreset').value = !y.autoRotate ? 'off' : y.alignToMidnight ? 'midnight' : (roundedHours === 12 ? '12' : '24');
+        $('ytOauthStatus').textContent = y.oauthConnected
+          ? `Connected to YouTube channel: ${y.channelTitle || 'Authorized'}`
+          : 'Not signed in yet.';
+
+        renderStatus({ ...data.status, recentSessions: data.config.recentSessions });
+      } catch (err) {
+        showNotice(`Unable to reach relay server: ${err.message}`, 'err');
       }
-      const data = await res.json();
-      const c = data.config.camera;
-      const y = data.config.youtube;
-
-      $('camConsent').checked = Boolean(c.consentGranted);
-      $('camName').value = c.cameraName || 'CP Plus CP-E35Q';
-      $('camSource').value = c.sourceType || 'onvif_rtsp';
-      $('camSource').dispatchEvent(new Event('change'));
-      $('camHost').value = c.host || '';
-      $('camOnvifPort').value = c.onvifPort || 8899;
-      $('camPort').value = c.port || 5543;
-      $('camUser').value = c.username || 'admin';
-      $('camPass').value = c.password || '';
-      $('camPath').value = c.streamPath || '/live/channel0';
-      $('camCodec').value = c.videoCodec || 'h265_to_h264';
-      $('camQuality').value = c.qualityPreset || '1080p';
-      $('tuyaEndpoint').value = c.tuyaEndpoint || 'https://openapi.tuyain.com';
-      $('tuyaAccessId').value = c.tuyaAccessId || '';
-      $('tuyaSecret').value = c.tuyaAccessSecret || '';
-      $('tuyaDeviceId').value = c.tuyaDeviceId || '';
-
-      $('ytMode').value = y.mode || 'stream_key';
-      $('ytMode').dispatchEvent(new Event('change'));
-      $('ytKey').value = y.streamKey || '';
-      $('ytGap').value = y.splitGapSeconds || 40;
-      $('ytPrivacy').value = y.privacyStatus || 'unlisted';
-      $('ytTemplate').value = y.titleTemplate || '{cameraName} - {date} (Session #{sessionNumber})';
-      $('ytPreset').value = !y.autoRotate ? 'off' : y.alignToMidnight ? 'midnight' : String(Math.round(y.sessionDurationHours || 24));
-      $('ytOauthStatus').textContent = y.oauthConnected
-        ? `Connected to YouTube channel: ${y.channelTitle || 'Authorized'}`
-        : 'Not signed in yet.';
-
-      renderStatus({ ...data.status, recentSessions: data.config.recentSessions });
     }
 
     async function pollStatus() {
@@ -466,96 +532,148 @@
     }
 
     async function loadLogs() {
-      const res = await fetch('/api/logs', { headers: headers() });
-      if (!res.ok) return;
-      const { logs } = await res.json();
-      $('logsPre').textContent = logs.length
-        ? logs.map((l) => `[${l.at}] [${l.level.toUpperCase()}] ${l.message}`).join('\n')
-        : 'No logs yet.';
+      try {
+        const res = await fetch('/api/logs', { headers: headers() });
+        if (!res.ok) return;
+        const { logs } = await res.json();
+        $('logsPre').textContent = logs.length
+          ? logs.map((l) => `[${l.at}] [${l.level.toUpperCase()}] ${l.message}`).join('\n')
+          : 'No logs yet.';
+      } catch {
+        $('logsPre').textContent = 'Unable to load logs from relay server.';
+      }
     }
 
     $('toggleBtn').addEventListener('click', async () => {
-      const active = currentStatus && ['live', 'connecting', 'rotating', 'reconnecting'].includes(currentStatus.status);
-      const endpoint = active ? '/api/stream/disconnect' : '/api/stream/connect';
-      const res = await fetch(endpoint, { method: 'POST', headers: headers(true), body: '{}' });
-      const data = await res.json();
-      if (!res.ok) return showNotice(data.error || 'Action failed', 'err');
-      showNotice(active ? 'Disconnected cleanly.' : 'Connected! Relay is streaming CP-E35Q to YouTube — phone not required.', 'ok');
-      pollStatus();
+      try {
+        const active = currentStatus && ['live', 'connecting', 'rotating', 'reconnecting'].includes(currentStatus.status);
+        const endpoint = active ? '/api/stream/disconnect' : '/api/stream/connect';
+        const res = await fetch(endpoint, { method: 'POST', headers: headers(true), body: '{}' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showNotice(data.error || 'Action failed', 'err');
+        showNotice(active ? 'Disconnected cleanly.' : 'Connected! Relay is streaming CP-E35Q to YouTube — phone not required.', 'ok');
+        pollStatus();
+      } catch (err) {
+        showNotice(`Request failed: ${err.message}`, 'err');
+      }
     });
 
     $('rotateBtn').addEventListener('click', async () => {
-      const res = await fetch('/api/stream/rotate', { method: 'POST', headers: headers(true), body: '{}' });
-      const data = await res.json();
-      if (!res.ok) return showNotice(data.error || 'Rotate failed', 'err');
-      showNotice('Started fresh YouTube session.', 'ok');
-      pollStatus();
+      try {
+        const res = await fetch('/api/stream/rotate', { method: 'POST', headers: headers(true), body: '{}' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showNotice(data.error || 'Rotate failed', 'err');
+        showNotice('Started fresh YouTube session.', 'ok');
+        pollStatus();
+      } catch (err) {
+        showNotice(`Rotate failed: ${err.message}`, 'err');
+      }
     });
 
     $('refreshSnapBtn').addEventListener('click', async () => {
-      const res = await fetch(`/api/camera/snapshot?t=${Date.now()}`, { headers: headers() });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        return showNotice(err.error || 'Snapshot unavailable yet.', 'warn');
+      try {
+        const res = await fetch(`/api/camera/snapshot?t=${Date.now()}`, { headers: headers() });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          return showNotice(err.error || 'Snapshot unavailable yet.', 'warn');
+        }
+        const blob = await res.blob();
+        if (lastSnapshotObjectUrl) {
+          URL.revokeObjectURL(lastSnapshotObjectUrl);
+        }
+        lastSnapshotObjectUrl = URL.createObjectURL(blob);
+        $('snapImg').src = lastSnapshotObjectUrl;
+        $('snapImg').style.display = 'block';
+        $('snapPlaceholder').style.display = 'none';
+      } catch (err) {
+        showNotice(`Snapshot failed: ${err.message}`, 'warn');
       }
-      const blob = await res.blob();
-      $('snapImg').src = URL.createObjectURL(blob);
-      $('snapImg').style.display = 'block';
-      $('snapPlaceholder').style.display = 'none';
     });
 
     document.querySelectorAll('[data-ptz]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const res = await fetch('/api/camera/ptz', {
-          method: 'POST',
-          headers: headers(true),
-          body: JSON.stringify({ direction: btn.dataset.ptz }),
-        });
-        const data = await res.json();
-        if (!res.ok) showNotice(data.error || 'PTZ failed', 'err');
+        try {
+          const res = await fetch('/api/camera/ptz', {
+            method: 'POST',
+            headers: headers(true),
+            body: JSON.stringify({ direction: btn.dataset.ptz }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) showNotice(data.error || 'PTZ failed', 'err');
+        } catch (err) {
+          showNotice(`PTZ failed: ${err.message}`, 'err');
+        }
       });
     });
 
-    $('discoverBtn').addEventListener('click', async () => {
-      showNotice('Scanning LAN for CP-E35Q ONVIF cameras...', 'ok');
-      const res = await fetch('/api/camera/discover', { method: 'POST', headers: headers(true), body: '{}' });
-      const data = await res.json();
-      const cams = data.cameras || [];
-      $('discoveredList').innerHTML = cams.length
-        ? cams.map((c) => `<button class="btn" style="margin:4px 4px 0 0" onclick="pickCam('${c.host}', ${c.onvifPort || 8899})">${c.name} (${c.host})</button>`).join('')
-        : '<p class="muted">No ONVIF cameras responded on LAN. Check CP-E35Q firmware v2.21.051+ ONVIF setting.</p>';
-    });
-
-    window.pickCam = (host, onvifPort) => {
+    function pickCam(host, onvifPort) {
       $('camHost').value = host;
       $('camOnvifPort').value = onvifPort;
       showNotice(`Selected ${host}. Enter your ONVIF password and click Auto-Probe CP-E35Q Stream.`, 'ok');
-    };
+    }
+
+    $('discoverBtn').addEventListener('click', async () => {
+      try {
+        showNotice('Scanning LAN for CP-E35Q ONVIF cameras...', 'ok');
+        const res = await fetch('/api/camera/discover', { method: 'POST', headers: headers(true), body: '{}' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showNotice(data.error || 'Discovery failed', 'err');
+        const cams = data.cameras || [];
+        const container = $('discoveredList');
+        container.textContent = '';
+        if (!cams.length) {
+          const p = document.createElement('p');
+          p.className = 'muted';
+          p.textContent = 'No ONVIF cameras responded on LAN. Check CP-E35Q firmware v2.21.051+ ONVIF setting.';
+          container.appendChild(p);
+          return;
+        }
+        for (const c of cams) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn';
+          btn.style.margin = '4px 4px 0 0';
+          btn.textContent = `${c.name || 'ONVIF Camera'} (${c.host})`;
+          btn.addEventListener('click', () => pickCam(c.host, c.onvifPort || 8899));
+          container.appendChild(btn);
+        }
+      } catch (err) {
+        showNotice(`Discovery failed: ${err.message}`, 'err');
+      }
+    });
 
     $('probeBtn').addEventListener('click', async () => {
-      showNotice('Probing CP-E35Q via ONVIF SOAP GetStreamUri...', 'ok');
-      const res = await fetch('/api/camera/probe', {
-        method: 'POST',
-        headers: headers(true),
-        body: JSON.stringify({
-          host: $('camHost').value.trim(),
-          onvifPort: Number($('camOnvifPort').value) || 8899,
-          username: $('camUser').value.trim(),
-          password: $('camPass').value,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) return showNotice(data.error || 'Probe failed', 'err');
-      $('camPort').value = data.rtspPort;
-      $('camPath').value = data.rtspPath;
-      if (data.onvifPort) $('camOnvifPort').value = data.onvifPort;
-      showNotice(`CP-E35Q detected (${data.deviceInfo?.firmwareVersion || data.method})! RTSP ${data.rtspPort}${data.rtspPath} (${data.videoEncoding}) auto-filled.`, 'ok');
+      try {
+        showNotice('Probing CP-E35Q via ONVIF SOAP GetStreamUri...', 'ok');
+        const res = await fetch('/api/camera/probe', {
+          method: 'POST',
+          headers: headers(true),
+          body: JSON.stringify({
+            host: $('camHost').value.trim(),
+            onvifPort: Number($('camOnvifPort').value) || 8899,
+            username: $('camUser').value.trim(),
+            password: $('camPass').value,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) return showNotice(data.error || 'Probe failed', 'err');
+        $('camPort').value = data.rtspPort;
+        $('camPath').value = data.rtspPath;
+        if (data.onvifPort) $('camOnvifPort').value = data.onvifPort;
+        showNotice(`CP-E35Q detected (${data.deviceInfo?.firmwareVersion || data.method})! RTSP ${data.rtspPort}${data.rtspPath} (${data.videoEncoding}) auto-filled.`, 'ok');
+      } catch (err) {
+        showNotice(`Probe failed: ${err.message}`, 'err');
+      }
     });
 
     $('testCamBtn').addEventListener('click', async () => {
-      const res = await fetch('/api/camera/test', { method: 'POST', headers: headers(true), body: JSON.stringify(collectCamera()) });
-      const data = await res.json();
-      showNotice(data.message || data.error || 'Done', data.ok ? 'ok' : 'err');
+      try {
+        const res = await fetch('/api/camera/test', { method: 'POST', headers: headers(true), body: JSON.stringify(collectCamera()) });
+        const data = await res.json().catch(() => ({}));
+        showNotice(data.message || data.error || 'Done', data.ok ? 'ok' : 'err');
+      } catch (err) {
+        showNotice(`Test failed: ${err.message}`, 'err');
+      }
     });
 
     function collectCamera() {
@@ -580,32 +698,40 @@
     }
 
     $('saveCamBtn').addEventListener('click', async () => {
-      const cam = collectCamera();
-      if (!cam.consentGranted) return showNotice('Please check the ezyKam+ consent box first.', 'err');
-      const res = await fetch('/api/camera', { method: 'PUT', headers: headers(true), body: JSON.stringify(cam) });
-      const data = await res.json();
-      if (!res.ok) return showNotice(data.error || 'Save failed', 'err');
-      showNotice('CP-E35Q camera settings saved!', 'ok');
-      pollStatus();
+      try {
+        const cam = collectCamera();
+        if (!cam.consentGranted) return showNotice('Please check the ezyKam+ consent box first.', 'err');
+        const res = await fetch('/api/camera', { method: 'PUT', headers: headers(true), body: JSON.stringify(cam) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showNotice(data.error || 'Save failed', 'err');
+        showNotice('CP-E35Q camera settings saved!', 'ok');
+        pollStatus();
+      } catch (err) {
+        showNotice(`Save failed: ${err.message}`, 'err');
+      }
     });
 
     $('saveYtBtn').addEventListener('click', async () => {
-      const preset = $('ytPreset').value;
-      const body = {
-        mode: $('ytMode').value,
-        streamKey: $('ytKey').value.trim(),
-        splitGapSeconds: Number($('ytGap').value) || 40,
-        privacyStatus: $('ytPrivacy').value,
-        titleTemplate: $('ytTemplate').value.trim(),
-        autoRotate: preset !== 'off',
-        alignToMidnight: preset === 'midnight',
-        sessionDurationHours: preset === '12' ? 12 : 24,
-      };
-      const res = await fetch('/api/youtube', { method: 'PUT', headers: headers(true), body: JSON.stringify(body) });
-      const data = await res.json();
-      if (!res.ok) return showNotice(data.error || 'Save failed', 'err');
-      showNotice('YouTube 24-hour rotation schedule saved!', 'ok');
-      pollStatus();
+      try {
+        const preset = $('ytPreset').value;
+        const body = {
+          mode: $('ytMode').value,
+          streamKey: $('ytKey').value.trim(),
+          splitGapSeconds: Number($('ytGap').value) || 40,
+          privacyStatus: $('ytPrivacy').value,
+          titleTemplate: $('ytTemplate').value.trim(),
+          autoRotate: preset !== 'off',
+          alignToMidnight: preset === 'midnight',
+          sessionDurationHours: preset === '12' ? 12 : 24,
+        };
+        const res = await fetch('/api/youtube', { method: 'PUT', headers: headers(true), body: JSON.stringify(body) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showNotice(data.error || 'Save failed', 'err');
+        showNotice('YouTube 24-hour rotation schedule saved!', 'ok');
+        pollStatus();
+      } catch (err) {
+        showNotice(`Save failed: ${err.message}`, 'err');
+      }
     });
 
     $('refreshLogsBtn').addEventListener('click', loadLogs);
